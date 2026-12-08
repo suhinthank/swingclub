@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cage Log</title>
+<meta name="claude:search" content="A softball batting-cage tracker for a small group of hitters. Pick a hitter and week, upload radar swing clips and the exit velocity on each clip is read and saved automatically, with ball and bat trails drawn over each clip on playback; rank hitters on a sortable leaderboard, and open each hitter's page for session-by-session average bars, personal bests and trend. Looks like a radar-gun readout on softball yellow.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, a small group's practice log
+   IDEA a radar gun readout clipped to a softball-yellow scorecard
+   PICTURE home: the sortable leaderboard over everyone's avg-velo lines; player page: one bar per session, latest in stitch red
+   COLOUR AND TYPE softball optic yellow field, near-black ink, stitch red accent; Barlow Condensed + Barlow
+   LAYOUT yellow band with title, hitter chips, readout and leaderboard; chart card; then log form beside sessions; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121310);--ink:light-dark(#15160f,#f1f3e6);--mute:light-dark(#5d6052,#a7ab98);--ball:light-dark(#e8f53b,#d9e82c);--bi:#15160f;--red:light-dark(#d32630,#ff5a5f);--line:light-dark(#e2e4d8,#2d2f27);--panel:light-dark(#f6f7f0,#1b1c17);--avg:light-dark(#15160f,#e8f53b);--up:light-dark(#0d6b2a,#5fd38a);--down:light-dark(#b0141d,#ff6b70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.05}
+h1{font-size:clamp(34px,5vw,48px);margin:0}
+h2{font-size:26px;margin:0 0 12px}
+a{color:inherit}
+.top{background:var(--ball);color:var(--bi)}
+.head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.sub{margin:4px 0 0;font-size:16px;color:#3d4030}
+.back{font-weight:600;font-size:15px;text-decoration:none;display:inline-block;margin-bottom:6px;color:var(--bi)}
+.rmrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.rm{font:600 14px Barlow,sans-serif;min-height:36px;padding:4px 12px;border-radius:8px;border:1.5px solid #b0141d;background:transparent;color:#b0141d;cursor:pointer}
+.rm.arm{background:#b0141d;color:#fff}
+.rm.ghost{border-color:var(--bi);color:var(--bi)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{font:600 15px Barlow,sans-serif;min-height:40px;padding:6px 14px;border-radius:999px;border:2px solid var(--bi);background:transparent;color:var(--bi);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.chip[aria-current=page]{background:var(--bi);color:#e8f53b}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.addp{display:flex;gap:6px}
+.addp input{width:9em;min-height:40px;border-radius:999px;border:2px solid var(--bi);background:#fff;color:#15160f;padding:4px 14px;font:16px Barlow,sans-serif}
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));margin-top:22px;border-top:2px solid var(--bi)}
+.ro{padding:12px 14px 4px 0}
+.ro .l{font-size:14px;font-weight:600}
+.ro .num{font-size:clamp(36px,5vw,52px);white-space:nowrap}
+.ro .num small{font-size:.42em;margin-left:3px}
+.ro .d{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .up{color:#0d6b2a}.top .down{color:#b0141d}
+.up{color:var(--up)}.down{color:var(--down)}
+.lb{margin-top:22px;background:var(--bg);color:var(--ink);border-radius:14px;padding:6px 16px 10px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font:600 14px Barlow,sans-serif;color:var(--mute);text-align:right;padding:0;border-bottom:2px solid var(--ink);white-space:nowrap}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+th button{all:unset;cursor:pointer;display:block;padding:12px 8px;box-sizing:border-box;width:100%}
+th button:focus-visible{outline:3px solid var(--red)}
+th[aria-sort] button{color:var(--ink)}
+th[aria-sort=descending] button::after{content:" ↓"}th[aria-sort=ascending] button::after{content:" ↑"}
+td{padding:12px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+td.rk{font-family:"Barlow Condensed",sans-serif;font-size:22px;color:var(--red);width:2.5em}
+td.nm a{font-weight:600;font-size:17px;text-decoration:none}
+td.nm a:hover{text-decoration:underline}
+td b{font-family:"Barlow Condensed",sans-serif;font-size:22px}
+td small{color:var(--mute);margin-left:2px}
+tr:last-child td{border-bottom:0}
+.lbnote{font-size:14px;color:var(--mute);margin:8px 0 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 16px 8px}
+.chartttl{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:baseline}
+.chartttl h2{margin:0;font-size:24px}
+.key{display:flex;gap:14px;font-size:14px;color:var(--mute);flex-wrap:wrap}
+.key i{display:inline-block;width:14px;height:10px;margin-right:5px;vertical-align:middle;border-radius:2px}
+.fig{position:relative;min-height:320px;margin-top:8px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:14px Barlow,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:20px}
+.empty b{display:block;color:var(--ink);font-size:20px;font-family:"Barlow Condensed",sans-serif}
+.pbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.pb{border:1.5px solid var(--line);border-radius:10px;padding:6px 12px;text-align:center}
+.pb .num{font-size:26px;display:block}.pb span{font-size:13px;color:var(--mute);white-space:nowrap}
+.pb.cur{border-color:var(--red)}.pb.cur .num{color:var(--red)}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,40px);align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+label{display:block;font-weight:600;font-size:15px;margin:12px 0 4px}
+input,select,textarea{width:100%;font:16px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+textarea{min-height:92px;resize:vertical}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.hint{font-size:14px;color:var(--mute);margin:4px 0 0}
+.live{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-weight:600;font-size:15px}
+.live span{white-space:nowrap}
+.btns{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:8px 18px;border-radius:10px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:default}
+.vids{display:flex;flex-direction:column;gap:6px;margin-top:8px;font-size:14px}
+.vids>div{display:grid;grid-template-columns:56px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.vids img,.vids .ph{width:56px;height:56px;object-fit:cover;border-radius:6px;background:var(--line)}
+.vids .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vids .mph{font-family:"Barlow Condensed",sans-serif;font-size:22px;white-space:nowrap}
+.vids .mph.no{font:600 14px Barlow,sans-serif;color:var(--red)}
+.vids .mph.wait{font:500 14px Barlow,sans-serif;color:var(--mute)}
+.vcap{font-size:14px;color:var(--mute);margin-top:2px}.vcap b{color:var(--ink);font-family:"Barlow Condensed",sans-serif;font-size:18px}
+.x{background:none;border:0;color:var(--red);font:600 14px Barlow,sans-serif;cursor:pointer;min-height:32px}
+.status{margin-top:10px;font-size:15px;font-weight:600;min-height:1.4em}
+.step{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font:700 13px Barlow,sans-serif;margin-right:7px;vertical-align:1px}
+.vh{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.drop{display:flex;align-items:center;justify-content:center;gap:4px;margin:16px 0 0;min-height:64px;border-radius:12px;background:var(--ball);color:var(--bi);border:2px dashed var(--bi);font:700 20px "Barlow Condensed",sans-serif;cursor:pointer}
+.drop .step{background:var(--bi);color:#e8f53b}
+.drop:hover{filter:brightness(.96)}
+#ff:focus-visible+.drop{outline:3px solid var(--red);outline-offset:2px}
+.drop.off{opacity:.45;cursor:default}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:600;font-size:15px;min-height:32px;color:var(--mute)}
+.sess{border-top:1px solid var(--line);padding:14px 0}
+.sh{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.sh b{font-size:17px}
+.sh .meta{color:var(--mute);font-size:14px}
+.stats{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:4px;font-size:15px}
+.stats span{white-space:nowrap}.stats strong{font-family:"Barlow Condensed",sans-serif;font-size:20px}
+.strip{position:relative;height:26px;margin:8px 0 2px;border-bottom:1px solid var(--line)}
+.strip i{position:absolute;bottom:0;width:3px;margin-left:-1.5px;background:var(--mute);border-radius:2px 2px 0 0}
+.strip i.hi{background:var(--red)}
+.notes{font-size:15px;margin:6px 0 0;color:var(--mute);white-space:pre-wrap}
+.vbox{position:relative}.vbox video{display:block}.vbox canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.vcap{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.tt{background:none;border:0;color:var(--ink);text-decoration:underline;font:500 13px Barlow,sans-serif;cursor:pointer;min-height:30px;padding:0}
+.vlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:10px}
+video{width:100%;border-radius:8px;background:#000;max-height:320px}
+.acts{display:flex;gap:4px;margin-top:6px}
+.acts button{background:none;border:0;color:var(--ink);text-decoration:underline;font:500 14px Barlow,sans-serif;cursor:pointer;min-height:36px;padding:0 8px 0 0}
+.acts button.del{color:var(--red)}
+.banner{background:var(--red);color:#fff;padding:10px max(5vw,16px);font-weight:600}
+.grid.solo{grid-template-columns:minmax(0,1fr)}
+.chip.adm{border-style:dashed}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fig{min-height:260px}td,th button{padding:10px 5px}td.rk{width:1.6em}td b{font-size:19px}.hide-s{display:none}}
+</style>
+</head>
+<body>
+<div class="banner" id="banner" hidden></div>
+<section class="band top">
+ <div class="wrap">
+  <div class="head">
+   <div><a class="back" id="back" href="#" hidden>← Leaderboard</a><h1 id="h1">Cage Log</h1><p class="sub" id="sub">Exit velo by week at the cage.</p><div class="rmrow" id="rmrow" hidden><button type="button" class="rm" id="rm">Remove hitter</button><button type="button" class="rm ghost" id="rmno" hidden>Cancel</button></div></div>
+   <div class="chips" id="chips">
+    <form class="addp" id="addp"><input id="newp" placeholder="Add hitter" aria-label="New hitter name" maxlength="30"><button class="chip" type="submit">Add</button></form>
+   </div>
+  </div>
+  <div class="readout" id="readout"></div>
+  <div class="lb" id="lbwrap">
+   <div class="scroll"><table id="lb"><thead><tr id="lbh"></tr></thead><tbody id="lbb"></tbody></table></div>
+   <p class="lbnote">Tap a column to sort, or a name to open that hitter's page. Gain compares the latest week's average with the first.</p>
+  </div>
+ </div>
+</section>
+<section class="band" id="chartband">
+ <div class="wrap card">
+  <div class="chartttl"><h2 id="ctitle">Average exit velo by session</h2><div class="key" id="key"></div></div>
+  <div class="fig" id="fig"><svg id="chart"></svg><div class="empty" id="cempty" hidden></div></div>
+  <div id="pbwrap" hidden><h2 style="font-size:22px;margin:14px 0 0">Personal bests</h2><div class="pbs" id="pbs"></div><div style="height:10px"></div></div>
+ </div>
+</section>
+<section class="band" style="padding-top:0">
+ <div class="wrap grid" id="grid">
+  <div class="panel" id="formpanel">
+   <h2 id="ftitle">Upload swings</h2>
+   <form id="f">
+    <div class="row2">
+     <div><label for="fp"><span class="step">1</span>Hitter</label><select id="fp" required></select></div>
+     <div><label for="fw"><span class="step">2</span>Week</label><select id="fw" required></select></div>
+    </div>
+    <label for="fb">Bat colour <span style="font-weight:400;color:var(--mute)">(for swing trails)</span></label><select id="fb"></select>
+    <input id="ff" class="vh" type="file" accept="video/*,image/*" multiple>
+    <label for="ff" class="drop" id="drop"><span class="step">3</span>Upload swing clips</label>
+    <p class="hint" id="ffhint">Select all the clips for this hitter and week. Claude reads the MPH on each one and saves it to the week automatically. Up to 32 MB per clip.</p>
+    <div class="vids" id="vids"></div>
+    <div class="status" id="status" role="status"></div>
+    <div class="status" id="tstatus" style="color:var(--mute);font-weight:500" role="status"></div>
+    <details id="more"><summary>Type velos or add notes instead</summary>
+     <label for="fv">Exit velos (mph)</label>
+     <textarea id="fv" inputmode="decimal" placeholder="Type each reading: 58 61.5 63 57"></textarea>
+     <div class="live" id="live"></div>
+     <label for="fl">Cage / location</label><input id="fl" placeholder="e.g. Lane 3, 55 mph machine" maxlength="80">
+     <label for="fn">Notes</label><textarea id="fn" placeholder="What you worked on, how it felt" style="min-height:64px"></textarea>
+     <div class="btns"><button class="btn" id="save" type="submit">Save session</button><button class="btn ghost" id="cancel" type="button" hidden>Cancel edit</button></div>
+    </details>
+   </form>
+  </div>
+  <div>
+   <h2 id="stitle">Sessions</h2>
+   <div class="key" id="tkey" hidden style="margin:-4px 0 6px"><span><i style="background:#00c8ff"></i>Ball in</span><span><i style="background:#ff5a00"></i>Ball out</span><span><i style="background:#ff00c8"></i>Bat barrel</span></div>
+   <div id="list"></div>
+  </div>
+ </div>
+</section>
+<script>
+{
+const $=s=>document.getElementById(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtD=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{month:'short',day:'numeric'})};
+const parseV=t=>(t.match(/\d+(\.\d+)?/g)||[]).map(Number).filter(n=>n>0&&n<150);
+const r1=n=>Math.round(n*10)/10;
+const sgn=n=>(n>0?'+':n<0?'−':'')+Math.abs(r1(n));
+const COLORS=['#d32630','#1f6fd1','#0d8a4a','#9a3fc4','#d97a00','#0b8f9c','#6b4a2b','#c2186b'];
+let db=null,assets=null,sample=null,players=[],sessions=[],view='all',editId=null,pending=[],batch=[],busy=false,weekPicked=false,isAdmin=false,delArm=null,sortK='avg',sortD=-1;
+
+function stats(sw){if(!sw||!sw.length)return null;const s=[...sw].sort((a,b)=>b-a);const avg=sw.reduce((a,b)=>a+b,0)/sw.length;const k=Math.max(1,Math.ceil(sw.length*0.2));return{n:sw.length,avg,max:s[0],top:s.slice(0,k).reduce((a,b)=>a+b,0)/k}}
+const pName=id=>players.find(p=>p.id===id)?.name||'Unknown';
+const pColor=id=>COLORS[Math.max(0,players.findIndex(p=>p.id===id))%COLORS.length];
+const WEEKS=10;
+const lbl=s=>s.week?'Week '+s.week:fmtD(s.date);
+const byDate=(a,b)=>((a.week||0)-(b.week||0))||(a.date<b.date?-1:a.date>b.date?1:0)||((a.createdAt||0)-(b.createdAt||0));
+const nWeeks=()=>Math.max(WEEKS,...sessions.map(s=>s.week||0));
+// one entry per hitter-week (sessions in the same week are merged)
+function pSess(id){const out=[];sessions.filter(s=>s.playerId===id&&s.swings?.length).sort(byDate).forEach(s=>{const k=s.week?'w'+s.week:'d'+s.date,l=out[out.length-1];if(l&&l.k===k)l.swings=l.swings.concat(s.swings);else out.push({k,week:s.week,date:s.date,swings:[...s.swings]})});return out}
+function slope(ys){const n=ys.length;if(n<2)return null;const mx=(n-1)/2,my=ys.reduce((a,b)=>a+b,0)/n;let a=0,b=0;ys.forEach((y,i)=>{a+=(i-mx)*(y-my);b+=(i-mx)**2});return a/b}
+function summary(id){const ss=pSess(id),all=ss.flatMap(s=>s.swings),st=stats(all);if(!st)return{id,name:pName(id),n:0};
+  const per=ss.map(s=>({s,...stats(s.swings)}));const best=per.reduce((m,x)=>x.max>m.max?x:m,per[0]);
+  return{id,name:pName(id),n:st.n,sessions:ss.length,avg:st.avg,max:best.max,maxLbl:lbl(best.s),last:per[per.length-1].avg,gain:per.length>1?per[per.length-1].avg-per[0].avg:null,trend:slope(per.map(x=>x.avg)),per}}
+
+const isP=()=>view!=='all'&&view!=='upload';
+function route(){const h=location.hash.slice(1);if(h==='upload'&&isAdmin){view='upload';return}const m=h.match(/^player-([a-z0-9]+)$/i);view=m&&players.some(p=>p.id===m[1])?m[1]:'all'}
+const goto=id=>{location.hash=id==='all'?'':'player-'+id};
+
+function renderChips(){
+  const c=$('chips'),form=$('addp');
+  c.querySelectorAll('.p').forEach(e=>e.remove());
+  const mk=(id,name)=>{const a=document.createElement('a');a.className='chip p';a.href=id==='all'?'#':id==='upload'?'#upload':'#player-'+id;if(id==='upload')a.classList.add('adm');a.textContent=name;if(view===id)a.setAttribute('aria-current','page');c.insertBefore(a,form)};
+  mk('all','Leaderboard');players.forEach(p=>mk(p.id,p.name));if(isAdmin)mk('upload','Upload');
+  $('addp').hidden=!isAdmin;
+  const fp=$('fp'),cur=fp.value;
+  fp.innerHTML=players.length?players.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(''):'<option value="">Add a hitter first</option>';
+  if(!editId&&isP())fp.value=view;else if(players.some(p=>p.id===cur))fp.value=cur;
+}
+
+const cell=(l,v,u,d)=>`<div class="ro"><div class="l">${l}</div><div class="num">${v}<small>${u}</small></div><div class="d">${d||'&nbsp;'}</div></div>`;
+const dcls=n=>n==null?'':n>=0?'up':'down';
+function renderHead(){
+  const up=view==='upload',single=isP();
+  $('back').hidden=view==='all';$('lbwrap').hidden=view!=='all';$('rmrow').hidden=!single||!db||!isAdmin;
+  $('readout').hidden=up;$('chartband').hidden=up;$('formpanel').hidden=!up;$('grid').classList.toggle('solo',!up);
+  if(up){$('h1').textContent='Upload';$('sub').textContent='Only you and other editors can see this page.';return}
+  if(rmArm!==view){rmArm=null;$('rm').classList.remove('arm');$('rm').textContent='Remove hitter';$('rmno').hidden=true}
+  if(!single){
+    $('h1').textContent='Cage Log';$('sub').textContent='Exit velo by week at the cage.';
+    const sums=players.map(p=>summary(p.id)).filter(s=>s.n);
+    const hard=sums.reduce((m,s)=>!m||s.max>m.max?s:m,null);
+    const bestAvg=sums.reduce((m,s)=>!m||s.last>m.last?s:m,null);
+    const gainers=sums.filter(s=>s.gain!=null);const gain=gainers.reduce((m,s)=>!m||s.gain>m.gain?s:m,null);
+    const swings=sums.reduce((a,s)=>a+s.n,0),nsess=new Set(sessions.filter(s=>s.week&&s.swings?.length).map(s=>s.week)).size;
+    $('readout').innerHTML=cell('Hardest hit',hard?r1(hard.max):'–','mph',hard?esc(hard.name)+' · '+esc(hard.maxLbl):'')+
+      cell('Best latest avg',bestAvg?r1(bestAvg.last):'–','mph',bestAvg?esc(bestAvg.name):'')+
+      cell('Biggest gain',gain?sgn(gain.gain):'–','mph',gain?esc(gain.name)+' since first week':'')+
+      cell('Swings logged',swings,'',`over ${nsess} week${nsess===1?'':'s'}`);
+  }else{
+    const s=summary(view);
+    $('h1').textContent=pName(view);$('sub').textContent=s.n?`${s.sessions} week${s.sessions===1?'':'s'} · ${s.n} swings`:'No sessions logged yet.';
+    $('readout').innerHTML=cell('Avg velo',s.n?r1(s.avg):'–','mph',s.n?`all ${s.n} swings`:'')+
+      cell('Top velo',s.n?r1(s.max):'–','mph',s.n?esc(s.maxLbl):'')+
+      cell('Gain vs first',s.gain!=null?sgn(s.gain):'–','mph',s.gain!=null?`<span class="${dcls(s.gain)}">latest vs first week avg</span>`:'needs 2 weeks')+
+      cell('Trend',s.trend!=null?sgn(s.trend):'–','mph',s.trend!=null?'per week':'needs 2 weeks');
+  }
+}
+
+const COLS=[{k:'rk',l:'#'},{k:'name',l:'Player'},{k:'avg',l:'Avg velo'},{k:'max',l:'Top velo'},{k:'gain',l:'Gain'},{k:'last',l:'Last avg',cls:'hide-s'},{k:'n',l:'Swings',cls:'hide-s'}];
+function renderBoard(){
+  if(view!=='all')return;
+  $('lbh').innerHTML=COLS.map(c=>c.k==='rk'?'<th><span style="display:block;padding:12px 8px">#</span></th>':`<th class="${c.cls||''}" ${sortK===c.k?`aria-sort="${sortD<0?'descending':'ascending'}"`:''}><button type="button" data-k="${c.k}">${c.l}</button></th>`).join('');
+  const rows=players.map(p=>summary(p.id));
+  const v=(r,k)=>k==='name'?r.name.toLowerCase():r[k]??-Infinity;
+  rows.sort((a,b)=>{if(!a.n!==!b.n)return a.n?-1:1;const x=v(a,sortK),y=v(b,sortK);return x<y?-sortD:x>y?sortD:0});
+  const mph=n=>n==null?'<span style="color:var(--mute)">–</span>':`<b>${r1(n)}</b><small>mph</small>`;
+  $('lbb').innerHTML=rows.length?rows.map((r,i)=>`<tr><td class="rk">${r.n?i+1:''}</td><td class="nm"><a href="#player-${esc(r.id)}">${esc(r.name)}</a></td><td>${r.n?mph(r.avg):mph(null)}</td><td>${r.n?mph(r.max):mph(null)}</td><td class="${dcls(r.gain)}">${r.gain!=null?`<b>${sgn(r.gain)}</b>`:'<span style="color:var(--mute)">–</span>'}</td><td class="hide-s">${r.n?mph(r.last):mph(null)}</td><td class="hide-s">${r.n||'–'}</td></tr>`).join(''):`<tr><td colspan="7" style="text-align:left;white-space:normal;color:var(--mute)">${isAdmin?'Add your hitters with “Add hitter” above, then open Upload.':'No hitters yet.'}</td></tr>`;
+}
+
+function drawChart(){
+  const s=$('chart'),W=s.clientWidth,H=s.clientHeight,em=$('cempty');if(!W)return;
+  if(view==='upload')return;
+  const single=isP();
+  if(single)return drawBars(s,W,H,em);
+  $('pbwrap').hidden=true;
+  const ser=players.map(p=>({id:p.id,pts:pSess(p.id).filter(x=>x.week).map(x=>({week:x.week,...stats(x.swings)}))})).filter(x=>x.pts.length);
+  $('ctitle').textContent='Average exit velo by week';
+  $('key').innerHTML=ser.map(x=>`<span><i style="background:${pColor(x.id)}"></i>${esc(pName(x.id))}</span>`).join('');
+  if(!ser.length){s.innerHTML='';em.hidden=false;em.innerHTML=!isAdmin?'<div><b>No swings yet</b>Progress lines show up here once the first week is uploaded.</div>':players.length?'<div><b>No swings yet</b>Open Upload and add a hitter’s clips to start the progress lines.</div>':'<div><b>Start by adding your hitters</b>Use “Add hitter” above, then open Upload to add your first week of clips.</div>';return}
+  em.hidden=true;
+  const N=nWeeks(),vals=ser.flatMap(x=>x.pts.map(p=>p.avg));
+  let lo=Math.floor((Math.min(...vals)-4)/5)*5,hi=Math.ceil((Math.max(...vals)+3)/5)*5;if(hi-lo<10)hi=lo+10;
+  const m={l:40,r:W<520?62:90,t:16,b:30};
+  const X=w=>m.l+(w-1)/(N-1)*(W-m.l-m.r);
+  const Y=v=>m.t+(hi-v)/(hi-lo)*(H-m.t-m.b);
+  let g='';const step=(hi-lo)>30?10:5;
+  for(let v=lo;v<=hi;v+=step)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-8}" y="${Y(v)+5}" text-anchor="end">${v}</text>`;
+  const every=W<520?2:1;
+  for(let w=1;w<=N;w++)if((w-1)%every===0)g+=`<text x="${X(w)}" y="${H-8}" text-anchor="middle">W${w}</text>`;
+  ser.forEach(x=>{const c=pColor(x.id),last=x.pts[x.pts.length-1];
+    g+=`<path d="${x.pts.map((p,i)=>(i?'L':'M')+X(p.week)+','+Y(p.avg)).join('')}" fill="none" stroke="${c}" stroke-width="2.5"/>`;
+    x.pts.forEach(p=>g+=`<circle cx="${X(p.week)}" cy="${Y(p.avg)}" r="3.5" fill="${c}"/>`);
+    g+=`<text x="${X(last.week)+8}" y="${Y(last.avg)+5}" style="fill:${c};font-weight:600">${esc(pName(x.id).slice(0,W<520?6:10))}</text>`});
+  s.innerHTML=g;
+}
+function drawBars(s,W,H,em){
+  const sm=summary(view),per=(sm.per||[]).filter(p=>p.s.week);
+  $('ctitle').textContent='Average velo by week';
+  $('key').innerHTML='<span><i style="background:var(--avg)"></i>Week avg</span><span><i style="background:var(--red)"></i>Latest</span><span><i style="background:none;border-top:3px solid var(--mute);height:0"></i>Week max</span>';
+  if(!per.length){s.innerHTML='';em.hidden=false;em.innerHTML='<div><b>No swings yet</b>'+esc(pName(view))+'’s weeks show up here once clips are uploaded.</div>';$('pbwrap').hidden=true;return}
+  em.hidden=true;
+  const N=nWeeks(),hi=Math.ceil((Math.max(...per.map(p=>p.max))+4)/10)*10,lo=Math.max(0,Math.floor((Math.min(...per.map(p=>p.avg))-15)/10)*10);
+  const m={l:36,r:8,t:24,b:30},slot=(W-m.l-m.r)/N,bw=Math.min(64,slot*.7);
+  const Y=v=>m.t+(hi-v)/(hi-lo)*(H-m.t-m.b);
+  let g='';for(let v=lo;v<=hi;v+=10)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Y(v)+5}" text-anchor="end">${v}</text>`;
+  const lastW=per[per.length-1].s.week;
+  for(let w=1;w<=N;w++){const cx=m.l+slot*(w-.5),p=per.find(x=>x.s.week===w);
+    if(p){const y=Y(p.avg),last=w===lastW;
+      g+=`<rect x="${cx-bw/2}" y="${y}" width="${bw}" height="${H-m.b-y}" rx="3" fill="${last?'var(--red)':'var(--avg)'}"/>`;
+      g+=`<line x1="${cx-bw/2}" x2="${cx+bw/2}" y1="${Y(p.max)}" y2="${Y(p.max)}" stroke="var(--mute)" stroke-width="3"/>`;
+      g+=`<text x="${cx}" y="${Math.min(y,Y(p.max))-7}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${Math.round(p.avg)}</text>`}
+    else g+=`<rect x="${cx-bw/2}" y="${H-m.b-4}" width="${bw}" height="4" rx="2" fill="var(--line)"/>`;
+    g+=`<text x="${cx}" y="${H-8}" text-anchor="middle" style="${p?'fill:var(--ink)':''}">W${w}</text>`}
+  s.innerHTML=g;
+  let best=0;const pbs=per.filter(p=>p.max>best&&(best=p.max));
+  $('pbwrap').hidden=false;
+  $('pbs').innerHTML=pbs.map((p,i)=>`<div class="pb ${i===pbs.length-1?'cur':''}"><span class="num">${r1(p.max)}</span><span>${esc(lbl(p.s))}</span></div>`).join('');
+}
+
+function renderList(){
+  const ss=sessions.filter(s=>!isP()||s.playerId===view).sort(byDate).reverse();
+  $('stitle').textContent=!isP()?(view==='upload'?'All weeks':'All sessions'):pName(view)+"'s sessions";
+  if(!ss.length){$('list').innerHTML='<p class="hint">Each week shows up here, newest first, with every swing plotted and the videos ready to replay.</p>';return}
+  $('list').innerHTML=ss.map(s=>{const st=stats(s.swings);const lo=st?Math.min(...s.swings):0,span=st?Math.max(1,st.max-lo):1;const cut=st?[...s.swings].sort((a,b)=>b-a)[Math.max(0,Math.ceil(s.swings.length*0.2)-1)]:0;
+    return `<div class="sess"><div class="sh"><b>${esc(lbl(s))} · <a href="#player-${esc(s.playerId)}">${esc(pName(s.playerId))}</a></b><span class="meta">${esc(s.location||'')}</span></div>
+    ${st?`<div class="stats"><span>Avg <strong>${r1(st.avg)}</strong></span><span>Max <strong>${r1(st.max)}</strong></span><span>Top 20% <strong>${r1(st.top)}</strong></span><span>${st.n} swings</span></div>
+    <div class="strip" title="Each swing in order; red = top 20%">${s.swings.map((v,i)=>`<i class="${v>=cut?'hi':''}" style="left:${(i+.5)/s.swings.length*100}%;height:${20+(v-lo)/span*80}%"></i>`).join('')}</div>`:'<p class="hint">No velo readings for this session.</p>'}
+    ${s.notes?`<p class="notes">${esc(s.notes)}</p>`:''}
+    ${(s.videos||[]).length?`<div class="vlist">${s.videos.map(v=>{const img=/^image\//.test(v.type||'');return `<div>${img?`<img src="/_blob/${esc(v.id)}" alt="${esc(v.name)}" style="border-radius:8px">`:`<div class="vbox" data-sid="${esc(s.id)}" data-vid="${esc(v.id)}"><video controls preload="metadata" playsinline src="/_blob/${esc(v.id)}#t=0.1" title="${esc(v.name)}"></video><canvas aria-hidden="true"></canvas></div>`}<div class="vcap">${v.velo!=null?`<span><b>${esc(v.velo)}</b> mph</span>`:'<span></span>'}${img?'':`<button type="button" class="tt" hidden>Hide trails</button>${(v.track?.v||0)<2&&view==='upload'?`<button type="button" class="tt" data-track="${esc(v.id)}" data-sid="${esc(s.id)}">${v.track?'Redo trails':'Add trails'}</button>`:''}`}</div></div>`}).join('')}</div>`:''}
+    ${view==='upload'?`<div class="acts"><button data-e="${esc(s.id)}">Edit</button><button class="del" data-d="${esc(s.id)}">${delArm===s.id?'Tap again to delete':'Delete'}</button></div>`:''}</div>`}).join('');
+}
+
+function renderLive(){
+  const st=stats(parseV($('fv').value));
+  $('live').innerHTML=st?`<span>${st.n} swings</span><span>Avg ${r1(st.avg)}</span><span>Max ${r1(st.max)}</span><span>Top 20% ${r1(st.top)}</span>`:'';
+  const rows=editId?pending:batch;
+  $('vids').innerHTML=rows.map((v,i)=>{
+    const up=v.id?'saved':v.err?esc(v.err):'uploading…';
+    const mph=v.velo!=null?`<span class="mph">${esc(v.velo)}</span>`:v.reading?'<span class="mph wait">reading…</span>':v.noread?'<span class="mph no">type it</span>':'<span></span>';
+    return `<div>${v.thumb?`<img src="${v.thumb}" alt="">`:'<span class="ph"></span>'}<span class="fn">${esc(v.name)}<br><small style="color:var(--mute)">${up}</small></span>${mph}${editId?`<button class="x" type="button" data-rm="${i}">Remove</button>`:'<span></span>'}</div>`}).join('');
+}
+function render(){route();renderChips();renderBat();if(!editId)renderWeeks();setDrop();renderHead();renderBoard();drawChart();renderList();attachTrails();renderLive()}
+
+function renderWeeks(force){
+  const fw=$('fw'),cur=force||(weekPicked&&+fw.value)||Math.max(1,...sessions.map(s=>s.week||0)),N=nWeeks();
+  fw.innerHTML=Array.from({length:N},(_,i)=>`<option value="${i+1}">Week ${i+1}</option>`).join('');fw.value=String(Math.min(cur,N));
+  if(force)weekPicked=true}
+function setDrop(){const off=busy||(!editId&&!players.length);$('ff').disabled=off;$('drop').classList.toggle('off',off);$('drop').lastChild.textContent=busy?'Working on clips…':'Upload swing clips'}
+function resetForm(){const p=$('fp').value,w=$('fw').value;editId=null;pending=[];$('f').reset();$('fp').value=p;$('fw').value=w;$('more').open=false;$('ftitle').textContent='Upload swings';$('save').textContent='Save session';$('cancel').hidden=true;renderChips();renderLive()}
+const status=t=>$('status').textContent=t;
+
+window.addEventListener('hashchange',()=>{render();window.scrollTo({top:0})});
+$('lbh').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.k;if(!k)return;if(sortK===k)sortD=-sortD;else{sortK=k;sortD=k==='name'?1:-1}renderBoard()});
+$('addp').addEventListener('submit',async e=>{e.preventDefault();const n=$('newp').value.trim();if(!n)return;if(!db){status('Saving is unavailable here.');return}
+  const id='p'+Date.now().toString(36);try{await db.collection('players').doc(id).set({name:n,order:Date.now()});$('newp').value=''}catch(err){status('Could not add hitter: '+err.message)}});
+$('fv').addEventListener('input',renderLive);
+// Grab the last frame of a clip (where the radar overlay shows the reading) as a JPEG
+function grabFrame(f){return new Promise(res=>{
+  if(/^image\//.test(f.type)){res({blob:f,thumb:URL.createObjectURL(f)});return}
+  const v=document.createElement('video'),url=URL.createObjectURL(f);let done=false;
+  const fin=r=>{if(done)return;done=true;clearTimeout(t);v.removeAttribute('src');v.load();URL.revokeObjectURL(url);res(r)};
+  const t=setTimeout(()=>fin(null),15000);
+  v.muted=true;v.playsInline=true;v.preload='auto';
+  v.onerror=()=>fin(null);
+  let probing=false,target=null;
+  const seekEnd=()=>{const d=v.duration;target=d>0.4?d-0.25:d*0.9;v.currentTime=target};
+  v.onloadedmetadata=()=>{if(isFinite(v.duration))seekEnd();else{probing=true;v.currentTime=1e9}};
+  v.onseeked=()=>{if(probing){probing=false;if(isFinite(v.duration))return seekEnd();target=v.currentTime}
+    setTimeout(draw,200)};
+  const draw=()=>{const w=v.videoWidth,h=v.videoHeight;if(!w||!h)return fin(null);
+    const k=Math.min(1,1100/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+    c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+    const s=Math.min(1,120/Math.max(c.width,c.height)),tc=document.createElement('canvas');tc.width=Math.round(c.width*s);tc.height=Math.round(c.height*s);tc.getContext('2d').drawImage(c,0,0,tc.width,tc.height);
+    c.toBlob(b=>fin(b?{blob:b,thumb:tc.toDataURL('image/jpeg',.7)}:null),'image/jpeg',.88)};
+  v.src=url})}
+// Re-encode a clip in the browser (~2.5 Mbps, max 1280px) before upload so more clips fit in storage.
+// Plays the clip once muted and records it, so it takes about as long as the clip. Falls back to the original if anything fails.
+async function shrink(file,onProg){
+  if(!/^video\//.test(file.type||'')||!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)return file;
+  const mime=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
+  if(!mime)return file;
+  const v=document.createElement('video'),url=URL.createObjectURL(file);v.muted=true;v.playsInline=true;v.preload='auto';
+  let live=true;
+  try{const ld=once(v,'loadeddata',20000);v.src=url;await ld;
+    const d=v.duration;if(!isFinite(d)||d>90||!v.videoWidth)return file;
+    const k=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),W=Math.round(v.videoWidth*k/2)*2,H=Math.round(v.videoHeight*k/2)*2;
+    const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.drawImage(v,0,0,W,H);
+    const rec=new MediaRecorder(c.captureStream(30),{mimeType:mime,videoBitsPerSecond:2500000}),chunks=[];
+    rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const stopped=new Promise(r=>rec.onstop=r);
+    const draw=()=>{if(!live)return;g.drawImage(v,0,0,W,H);onProg?.(Math.min(1,v.currentTime/d));v.requestVideoFrameCallback?v.requestVideoFrameCallback(draw):requestAnimationFrame(draw)};
+    rec.start(1000);await v.play();draw();
+    await once(v,'ended',(d+15)*1000);g.drawImage(v,0,0,W,H);await new Promise(r=>setTimeout(r,120));
+    live=false;rec.stop();await stopped;
+    const out=new Blob(chunks,{type:mime.split(';')[0]});
+    if(out.size<50000||out.size>file.size*.8)return file;
+    return new File([out],file.name.replace(/\.[^.]+$/,'')+(mime.startsWith('video/mp4')?'.mp4':'.webm'),{type:out.type})}
+  catch{return file}
+  finally{live=false;v.pause();v.removeAttribute('src');v.load();URL.revokeObjectURL(url)}}
+const PROMPT=n=>`These ${n} image(s) are still frames from batting-cage video clips, one frame per clip, in order. Each clip was exported from a radar app that burns the ball's exit velocity into the video as an overlay, usually a corner label like "100 MPH". For each image, read that exit-velocity number. Ignore logos, jersey numbers, pitching-machine speeds and any other text. Reply with only a JSON array of ${n} entries in the same order: the number in mph, or null if no exit-velocity reading is visible. Example for 3 images: [72.4, null, 81]`;
+async function readVelos(items){
+  const fail=msg=>{items.forEach(i=>{i.reading=false;i.noread=true});renderLive();return msg};
+  if(!sample)return fail('Auto-read is unavailable here, so velos need typing in.');
+  let max=5;try{const l=await sample.limits();if(!l.images)throw 0;max=l.images.maxCount||5}catch{return fail('Auto-read is unavailable here, so velos need typing in.')}
+  let msg='';
+  for(let i=0;i<items.length;i+=max){const grp=items.slice(i,i+max).filter(x=>x.frame);
+    if(!grp.length)continue;
+    try{const arr=await sample.json(PROMPT(grp.length),{images:grp.map(x=>x.frame)});
+      grp.forEach((x,j)=>{const n=Number(Array.isArray(arr)?arr[j]:NaN);x.reading=false;if(n>0&&n<150)x.velo=r1(n);else x.noread=true})}
+    catch(err){grp.forEach(x=>{x.reading=false;x.noread=true});msg=err?.code==='not_granted'?'Auto-read was not allowed.':err?.code==='rate_limited'?'Too many requests right now; try again in a minute.':'Some clips could not be read.';if(err?.code==='not_granted'||err?.code==='sampling_disabled')sample=null}
+    renderLive()}
+  return msg}
+// Add swings/videos into this hitter's session for the week (one session per hitter per week)
+async function saveToWeek(pid,week,swings,videos,extra={}){
+  const ex=sessions.filter(s=>s.playerId===pid&&s.week===week).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0))[0];
+  const id=ex?.id||'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const doc=ex?{...ex,swings:[...(ex.swings||[]),...swings],videos:[...(ex.videos||[]),...videos]}:{playerId:pid,week,date:today(),swings,videos,location:'',notes:'',createdAt:Date.now()};
+  delete doc.id;
+  if(extra.location)doc.location=extra.location;
+  if(extra.notes)doc.notes=[ex?.notes,extra.notes].filter(Boolean).join('\n');
+  await db.collection('sessions').doc(id).set(doc);return{...doc,id}}
+const vidRec=v=>({id:v.id,name:v.name,type:v.type||'',...(v.velo!=null?{velo:v.velo}:{}),...(v.track?{track:v.track}:{})});
+$('ff').addEventListener('change',async e=>{
+  const files=[...e.target.files].sort((a,b)=>(a.lastModified-b.lastModified)||a.name.localeCompare(b.name,undefined,{numeric:true}));e.target.value='';
+  if(!files.length||busy)return;
+  const pid=$('fp').value,week=+$('fw').value,editing=!!editId;
+  if(!editing&&!pid){status('Add a hitter first.');return}
+  if(!editing&&!db){status('Saving is unavailable here.');return}
+  busy=true;setDrop();
+  const items=files.map(f=>({name:f.name,type:f.type,reading:true,file:f}));
+  if(editing)pending.push(...items);else batch=items;
+  renderLive();status(`Reading ${files.length} clip${files.length===1?'':'s'} for ${pName(pid)} · Week ${week}…`);
+  // compress then upload, one clip at a time (runs alongside the velo reading)
+  const vids=items.filter(x=>/^video\//.test(x.type||'')).length;let nth=0;
+  const ups=items.reduce((chain,it)=>chain.then(async()=>{
+    if(!assets){it.err='video not kept: needs edit access';return}
+    let f=it.file;
+    if(/^video\//.test(f.type||'')){const i=++nth;f=await shrink(f,p=>$('tstatus').textContent=`Compressing clip ${i} of ${vids} (${Math.round(p*100)}%)… keep this tab open`);it.type=f.type;it.kb=Math.round(f.size/1024)}
+    if(f.size>32*1024*1024){it.err='video too large to keep (max 32 MB)';return}
+    try{const r=await assets.upload(f);it.id=r.id}catch{it.err='video upload failed'}renderLive()}),Promise.resolve()).then(()=>{if(vids)$('tstatus').textContent=''});
+  for(const it of items){const fr=await grabFrame(it.file);if(fr){it.frame=fr.blob;it.thumb=fr.thumb}else{it.reading=false;it.noread=true}renderLive()}
+  const msg=await readVelos(items.filter(x=>x.frame));
+  await ups;items.forEach(x=>{delete x.frame});
+  const got=items.filter(x=>x.velo!=null),miss=items.length-got.length;
+  if(editing){
+    if(got.length){const cur=$('fv').value.trim();$('fv').value=(cur?cur+' ':'')+got.map(x=>x.velo).join(' ')}
+    status(`Read ${got.length} of ${items.length}. Check the velos, then save changes.`+(msg?' '+msg:''));
+  }else{
+    let saved=null;
+    try{const doc=saved=await saveToWeek(pid,week,got.map(x=>x.velo),items.filter(x=>x.id).map(vidRec));const st=stats(doc.swings);
+      status(`Saved ${got.length} swing${got.length===1?'':'s'} to ${pName(pid)} · Week ${week}.`+(st?` Week avg ${r1(st.avg)}, max ${r1(st.max)}.`:'')+(miss?` ${miss} clip${miss===1?' had':'s had'} no reading: tap Edit on the week below to type ${miss===1?'it':'them'}.`:'')+(msg?' '+msg:''))}
+    catch(err){status('Could not save: '+(err?.message||err))}
+    // swing trails, one clip at a time, saved as each finishes
+    const sid=saved?.id,todo=items.filter(x=>x.id&&x.file&&!/^image\//.test(x.type||'')),bat=batOf(pid);let ok=0;
+    for(let i=0;i<todo.length&&sid;i++){const it=todo[i],u=URL.createObjectURL(it.file);
+      try{await trackInto(sid,it.id,u,bat,f=>$('tstatus').textContent=`Adding swing trails: clip ${i+1} of ${todo.length} (${Math.round(f*100)}%)…`);ok++}catch{}
+      URL.revokeObjectURL(u)}
+    if(todo.length)$('tstatus').textContent=`Swing trails added to ${ok} of ${todo.length} clip${todo.length===1?'':'s'}.`;
+  }
+  items.forEach(x=>{delete x.file});
+  busy=false;setDrop();renderLive()});
+$('vids').addEventListener('click',e=>{const i=e.target.dataset.rm;if(i!=null&&editId){pending.splice(+i,1);renderLive()}});
+$('cancel').onclick=resetForm;
+$('f').addEventListener('submit',async e=>{e.preventDefault();
+  if(!db){status('Saving is unavailable here.');return}
+  const pid=$('fp').value,week=+$('fw').value;if(!pid){status('Add a hitter first.');return}
+  if(busy||pending.some(v=>(!v.id&&!v.err)||v.reading)){status('Wait for the clips to finish uploading and reading.');return}
+  const swings=parseV($('fv').value),extra={location:$('fl').value.trim(),notes:$('fn').value.trim()};
+  $('save').disabled=true;
+  try{
+    if(editId){const prev=sessions.find(s=>s.id===editId)||{};
+      await db.collection('sessions').doc(editId).set({playerId:pid,week,date:prev.date||today(),location:extra.location,notes:extra.notes,swings,videos:pending.filter(v=>v.id).map(vidRec),createdAt:prev.createdAt||Date.now()});
+      status('Week updated.')}
+    else{if(!swings.length&&!extra.notes){status('Type some velos first.');$('save').disabled=false;return}
+      await saveToWeek(pid,week,swings,[],extra);status(`Saved to ${pName(pid)} · Week ${week}.`)}
+    resetForm()}catch(err){status('Could not save: '+err.message)}
+  $('save').disabled=false});
+$('list').addEventListener('click',async e=>{
+  const tv=e.target.dataset.track;
+  if(tv&&!busy){const b=e.target,sid=b.dataset.sid,s=sessions.find(x=>x.id===sid);busy=true;setDrop();b.disabled=true;
+    try{await trackInto(sid,tv,'/_blob/'+tv,batOf(s?.playerId),f=>b.textContent=`Tracking ${Math.round(f*100)}%`)}catch{b.textContent='Could not track';b.disabled=false}
+    busy=false;setDrop();return}
+  const eid=e.target.dataset.e,did=e.target.dataset.d;
+  if(eid){const s=sessions.find(x=>x.id===eid);if(!s)return;editId=eid;batch=[];$('fp').value=s.playerId;renderWeeks(s.week||1);$('fl').value=s.location||'';$('fv').value=(s.swings||[]).join(' ');$('fn').value=s.notes||'';pending=(s.videos||[]).map(v=>({...v}));$('ftitle').textContent='Edit '+pName(s.playerId)+' · '+lbl(s);$('save').textContent='Save changes';$('cancel').hidden=false;$('more').open=true;status('');renderLive();$('formpanel').scrollIntoView({behavior:'smooth',block:'start'})}
+  if(did){if(delArm!==did){delArm=did;renderList();setTimeout(()=>{if(delArm===did){delArm=null;renderList()}},4000);return}
+    delArm=null;try{await db.collection('sessions').doc(did).delete()}catch(err){status('Could not delete: '+err.message)}}
+});
+$('fw').addEventListener('change',()=>{weekPicked=true});
+const renderBat=()=>{const fb=$('fb');if(!fb.options.length)fb.innerHTML=Object.entries(BATNAMES).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');fb.value=batOf($('fp').value)};
+$('fp').addEventListener('change',renderBat);
+$('fb').addEventListener('change',async()=>{const pid=$('fp').value;if(!pid||!db)return;try{await db.collection('players').doc(pid).update({bat:$('fb').value})}catch(err){status('Could not save bat colour: '+err.message)}});
+let rmArm=null;
+$('rmno').onclick=()=>{rmArm=null;renderHead()};
+$('rm').onclick=async()=>{const id=view;if(id==='all'||!db)return;
+  const mine=sessions.filter(s=>s.playerId===id);
+  if(rmArm!==id){rmArm=id;const b=$('rm');b.classList.add('arm');b.textContent=`Yes, remove ${pName(id)}`+(mine.length?` and their ${mine.length} week${mine.length===1?'':'s'} of swings`:'');$('rmno').hidden=false;return}
+  $('rm').disabled=true;$('rm').textContent='Removing…';
+  try{for(const s of mine)await db.collection('sessions').doc(s.id).delete();await db.collection('players').doc(id).delete();rmArm=null;location.hash=''}
+  catch(err){$('rm').textContent='Could not remove: '+(err?.message||err)}
+  $('rm').disabled=false};
+// ---- Swing trails: in-browser port of the softball-swing-tracker skill ----
+// HSV ranges in degrees / 0-1. Ball = optic yellow; bat colour is chosen per hitter.
+const BALL={h:[54,82],s:.25,v:.45};
+const BATS={pink:{h:[300,360],s:.27,v:.47},red:{h:[345,372],s:.45,v:.3},orange:{h:[12,35],s:.45,v:.4},blue:{h:[190,250],s:.3,v:.25},green:{h:[95,160],s:.3,v:.25},purple:{h:[255,298],s:.25,v:.25},black:{vmax:.25},silver:{smax:.15,v:.6}};
+const BATNAMES={pink:'Pink',red:'Red',orange:'Orange',blue:'Blue',green:'Green',purple:'Purple',black:'Black',silver:'Silver / white',none:'No bat trail'};
+function hsv(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return[h,mx?d/mx:0,mx/255]}
+function inRange(c,spec){const[h,s,v]=c;if(spec.vmax!=null)return v<=spec.vmax;if(spec.smax!=null)return s<=spec.smax&&v>=spec.v;if(s<spec.s||v<spec.v)return false;const[a,b]=spec.h;return(h>=a&&h<=b)||(b>360&&h+360<=b)}
+const once=(el,ev,ms=4000)=>new Promise((res,rej)=>{const t=setTimeout(()=>{el.removeEventListener(ev,f);rej('timeout')},ms);const f=()=>{clearTimeout(t);res()};el.addEventListener(ev,f,{once:true})});
+function blobs(mask,val,lab,W,H,minA,maxA,round){const out=[],st=[];
+  for(let p=0;p<mask.length;p++){if(mask[p]!==val||lab[p])continue;let n=0,sx=0,sy=0,x0=W,x1=0,y0=H,y1=0;st.push(p);lab[p]=1;
+    while(st.length){const q=st.pop(),x=q%W,y=(q-x)/W;n++;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      if(x>0&&mask[q-1]===val&&!lab[q-1]){lab[q-1]=1;st.push(q-1)}if(x<W-1&&mask[q+1]===val&&!lab[q+1]){lab[q+1]=1;st.push(q+1)}
+      if(y>0&&mask[q-W]===val&&!lab[q-W]){lab[q-W]=1;st.push(q-W)}if(y<H-1&&mask[q+W]===val&&!lab[q+W]){lab[q+W]=1;st.push(q+W)}}
+    if(n<minA||n>maxA)continue;const bw=x1-x0+1,bh=y1-y0+1;
+    if(round&&(Math.max(bw,bh)>3*Math.min(bw,bh)||n<.3*bw*bh))continue;// ball: roughly round and solid
+    out.push({x:sx/n,y:sy/n,a:n})}
+  return out.sort((a,b)=>b.a-a.a)}
+// Ball path: smooth motion, with one sharp turn allowed (the hit). Zig-zags between stray blobs score badly.
+function chainBall(fr,maxJ,minLen){
+  const B=fr.map(f=>f.c.map(()=>[{s:0,p:null,v:null},{s:-9,p:null,v:null}]));let top=null;
+  for(let i=0;i<fr.length;i++)fr[i].c.forEach((c,ci)=>{
+    for(let g=1;g<=3&&i-g>=0;g++)fr[i-g].c.forEach((o,oi)=>{const dx=(c.x-o.x)/g,dy=(c.y-o.y)/g,d=Math.hypot(dx,dy);if(d>maxJ||d<.5)return;
+      for(let st=0;st<2;st++){const pb=B[i-g][oi][st];if(pb.s<=-9)continue;let pen=0,ns=st;
+        if(pb.v){const pm=Math.hypot(pb.v[0],pb.v[1]),cos=(dx*pb.v[0]+dy*pb.v[1])/(d*pm+1e-9);
+          if(cos<.5&&st===0&&Math.min(d,pm)>3){ns=1;pen=.5}else pen=Math.hypot(dx-pb.v[0],dy-pb.v[1])/(d+pm+8)*3}
+        const s=pb.s+1-pen-.15*(g-1),bb=B[i][ci][ns];if(s>bb.s){bb.s=s;bb.p=[i-g,oi,st];bb.v=[dx,dy]}}});
+    for(let st=0;st<2;st++){const b=B[i][ci][st];if(!top||b.s>top.s)top={s:b.s,k:[i,ci,st]}}});
+  if(!top)return[];const out=[];let k=top.k;while(k){const c=fr[k[0]].c[k[1]];out.unshift({t:fr[k[0]].t,x:c.x,y:c.y});k=B[k[0]][k[1]][k[2]].p}
+  return out.length>=minLen?out:[]}
+// Bat path: longest run of nearby blobs (the barrel moves fast, so big jumps are allowed)
+function chainBat(fr,maxJ){const best=fr.map(()=>({s:0,p:null}));let top=-1;
+  fr.forEach((f,i)=>{if(!f.c.length)return;best[i].s=1;
+    for(let g=1;g<=3&&i-g>=0;g++){const o=fr[i-g].c[0];if(!o)continue;if(Math.hypot(f.c[0].x-o.x,f.c[0].y-o.y)<=maxJ*g&&best[i-g].s+1>best[i].s){best[i].s=best[i-g].s+1;best[i].p=i-g}}
+    if(top<0||best[i].s>best[top].s)top=i});
+  const out=[];let k=top<0?null:top;while(k!=null){const c=fr[k].c[0];out.unshift({t:fr[k].t,x:c.x,y:c.y});k=best[k].p}
+  return out.length>=3?out:[]}
+async function trackClip(url,bat,onProg){
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
+  const ld=once(v,'loadeddata',20000);v.src=url;await ld;
+  let d=v.duration;if(!isFinite(d)){v.currentTime=1e9;await once(v,'seeked');d=isFinite(v.duration)?v.duration:v.currentTime}
+  const W=320,H=Math.max(2,Math.round(v.videoHeight*W/v.videoWidth)),P=W*H,FPS=30,dt=1/FPS,n=Math.max(8,Math.floor(d*FPS));
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d',{willReadFrequently:true});
+  const grab=async i=>{v.currentTime=Math.min(i*dt+dt/2,d-.001);await once(v,'seeked');cx.drawImage(v,0,0,W,H);return cx.getImageData(0,0,W,H).data};
+  // 1. background = median of ~40 frames spread over the clip; also find the swing (biggest change between them)
+  const step=Math.max(4,Math.ceil(n/40)),ks=[];for(let i=0;i<n;i+=step)ks.push(i);
+  const K=ks.length,stack=new Uint8Array(P*3*K);let prevD=null,peak=ks[0],peakE=-1;
+  for(let j=0;j<K;j++){const D=await grab(ks[j]);let e=0;
+    for(let p=0;p<P;p++){const o=p*3*K,r=D[p*4],g=D[p*4+1],b=D[p*4+2];stack[o+j]=r;stack[o+K+j]=g;stack[o+2*K+j]=b;
+      if(prevD&&Math.max(Math.abs(r-prevD[p*4]),Math.abs(g-prevD[p*4+1]),Math.abs(b-prevD[p*4+2]))>25)e++}
+    if(prevD&&e>peakE){peakE=e;peak=ks[j]}prevD=D.slice();onProg?.(.3*j/K)}
+  const bg=new Uint8Array(P*3);for(let q=0;q<P*3;q++)bg[q]=stack.subarray(q*K,q*K+K).slice().sort()[K>>1];
+  // 2. every frame in the swing window: moving pixels coloured like the ball or the bat
+  const a=Math.max(0,peak-Math.round(1.6*FPS)),b=Math.min(n,peak+Math.round(1.0*FPS));
+  const spec=BATS[bat],mask=new Uint8Array(P),lab=new Uint8Array(P),bf=[],tf=[];
+  for(let i=a;i<b;i++){const D=await grab(i);mask.fill(0);lab.fill(0);
+    for(let p=0;p<P;p++){const r=D[p*4],g=D[p*4+1],bl=D[p*4+2];
+      if(Math.max(Math.abs(r-bg[p*3]),Math.abs(g-bg[p*3+1]),Math.abs(bl-bg[p*3+2]))<=25)continue;
+      const c=hsv(r,g,bl);if(inRange(c,BALL))mask[p]=1;else if(spec&&inRange(c,spec))mask[p]=2}
+    const t=i*dt+dt/2;
+    bf.push({t,c:blobs(mask,1,lab,W,H,4,P*.0015,true).slice(0,8)});
+    tf.push({t,c:spec?blobs(mask,2,lab,W,H,8,P*.08,false).slice(0,1):[]});
+    onProg?.(.3+.7*(i-a+1)/(b-a))}
+  v.removeAttribute('src');v.load();
+  const ball=chainBall(bf,W*.2,4);
+  // 3. contact = sharpest fast turn in the ball path; else where the ball path ends; else the swing peak
+  let contact=null,turn=0;
+  for(let i=1;i<ball.length-1;i++){const p=ball[i-1],q=ball[i],r=ball[i+1],ux=q.x-p.x,uy=q.y-p.y,vx=r.x-q.x,vy=r.y-q.y,m1=Math.hypot(ux,uy),m2=Math.hypot(vx,vy);
+    if(Math.min(m1,m2)<=3)continue;const ang=Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy)/(m1*m2))))*180/Math.PI;if(ang>turn){turn=ang;contact=q.t}}
+  if(turn<50)contact=null;
+  const ref=contact??(ball.length?ball[ball.length-1].t:peak*dt);
+  const batP=chainBat(tf.filter(f=>f.t>=ref-.5&&f.t<=ref+.35),W*.6);
+  const pk=arr=>arr.map(p=>[+p.t.toFixed(3),+(p.x/W).toFixed(3),+(p.y/H).toFixed(3)]);
+  return{v:2,ball:pk(ball),bat:pk(batP),contact:contact==null?null:+contact.toFixed(3)}}
+
+// Draw fading trails over a playing video; hold ~1.2 s at contact like the skill's render
+const LIFE=.75;
+function bindTrail(v,cv,tr,btn){let on=true,held=false,prev=0,raf=0;
+  const draw=()=>{const r=v.getBoundingClientRect(),dpr=window.devicePixelRatio||1;if(!r.width)return;cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);
+    const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,r.width,r.height);if(!on||!v.videoWidth)return;
+    const k=Math.min(r.width/v.videoWidth,r.height/v.videoHeight),cw=v.videoWidth*k,ch=v.videoHeight*k,ox=(r.width-cw)/2,oy=(r.height-ch)/2;
+    const X=p=>ox+p[1]*cw,Y=p=>oy+p[2]*ch,cur=v.currentTime,C=tr.contact;g.lineCap='round';
+    const seg=(pts,col)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if(b[0]>cur)break;const al=.8*Math.max(0,1-(cur-b[0])/LIFE);if(al<=0)continue;g.globalAlpha=al;g.strokeStyle=col;g.lineWidth=Math.max(2,2+4*al);g.beginPath();g.moveTo(X(a),Y(a));g.lineTo(X(b),Y(b));g.stroke()}};
+    const ball=tr.ball||[];
+    if(C!=null){seg(ball.filter(p=>p[0]<=C),'#00c8ff');seg(ball.filter(p=>p[0]>=C),'#ff5a00')}else seg(ball,'#00c8ff');
+    seg(tr.bat||[],'#ff00c8');g.globalAlpha=1;
+    if(C!=null&&cur>=C&&cur<=C+.5&&ball.length){const p=ball.reduce((m,x)=>Math.abs(x[0]-C)<Math.abs(m[0]-C)?x:m);g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(X(p),Y(p),9,0,7);g.stroke()}};
+  const tick=()=>{const cur=v.currentTime,C=tr.contact;if(C!=null){if(cur<C-.05)held=false;
+      if(!held&&prev<=C&&cur>=C&&cur-C<.3){held=true;v.pause();setTimeout(()=>{if(v.paused&&held)v.play().catch(()=>{})},1200)}}
+    prev=cur;draw();if(!v.paused)raf=requestAnimationFrame(tick)};
+  v.addEventListener('play',()=>{cancelAnimationFrame(raf);prev=v.currentTime;tick()});
+  ['pause','seeked','loadeddata','loadedmetadata'].forEach(e=>v.addEventListener(e,draw));
+  v.addEventListener('seeking',()=>{held=v.currentTime>=(tr.contact??1e9)});
+  const ro2=new ResizeObserver(draw);ro2.observe(v);
+  btn.hidden=false;btn.onclick=()=>{on=!on;btn.textContent=on?'Hide trails':'Show trails';draw()};draw()}
+function attachTrails(){let any=false;
+  document.querySelectorAll('.vbox').forEach(b=>{const s=sessions.find(x=>x.id===b.dataset.sid),rec=s?.videos?.find(x=>x.id===b.dataset.vid),v=b.querySelector('video');
+    if((rec?.track?.v||0)<2||!v)return;any=true;bindTrail(v,b.querySelector('canvas'),rec.track,b.parentNode.querySelector('.tt'))});
+  $('tkey').hidden=!any}
+async function trackInto(sid,vid,url,bat,label){
+  const tr=await trackClip(url,bat,f=>{if(label)label(f)});
+  let s=sessions.find(x=>x.id===sid);for(let i=0;!s?.videos?.some(x=>x.id===vid)&&i<25;i++){await new Promise(r=>setTimeout(r,200));s=sessions.find(x=>x.id===sid)}
+  if(!s)throw new Error('session not found');
+  const videos=(s.videos||[]).map(x=>x.id===vid?{...x,track:tr}:x);
+  await db.collection('sessions').doc(sid).update({videos});return tr}
+const batOf=pid=>players.find(p=>p.id===pid)?.bat||'pink';
+const ro=new ResizeObserver(drawChart);ro.observe($('chart'));
+
+render();
+const banner=t=>{$('banner').textContent=t;$('banner').hidden=!t};
+const timer=setTimeout(()=>banner('Still connecting to saved data…'),10000);
+(async()=>{
+  window.claude?.use?.('sample').then(s=>{sample=s||null},()=>{sample=null});
+  try{assets=await window.claude?.use?.('assets')}catch{assets=null}
+  try{db=await window.claude?.use?.('db')}catch{db=null}
+  window.claude?.use?.('user').then(async u=>{try{isAdmin=!!((await u?.canEdit?.())||(await u?.isOwner?.()))}catch{isAdmin=false}render()},()=>{});
+  if(!db){clearTimeout(timer);banner('Saved data is unavailable in this view. Open the page signed in to claude.ai to see the leaderboard.');return}
+  db.collection('players').onSnapshot(snap=>{clearTimeout(timer);banner('');players=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0));render()},err=>{clearTimeout(timer);banner('Could not load hitters: '+err.message)});
+  db.collection('sessions').onSnapshot(snap=>{clearTimeout(timer);sessions=snap.docs.map(d=>({id:d.id,...d.data()}));render()},err=>banner('Could not load sessions: '+err.message));
+})();
+}
+</script>
+</body>
+</html>
